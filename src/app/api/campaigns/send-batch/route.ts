@@ -137,7 +137,13 @@ export async function POST(req: NextRequest) {
       // las demás ramas (la carta del Objetivo menciona kV, transformadores, etc. y podría
       // disparar otras ramas por campaignGoal). Lee la carta modelo del campo Objetivo y
       // respeta el idioma por-lead (S/E). Nombra el proyecto p. ej. "Licitaciones IPC México".
-      const isBidProposals = /licitaci|\bbid\b/i.test(projectName || '');
+      // MODELO LITERAL: si el Objetivo del proyecto empieza con "MODELO OBLIGATORIO", la carta
+      // del Objetivo se usa TAL CUAL (versión ES o EN según el idioma del lead), sin plantillas
+      // fijas. Tiene prioridad sobre TODAS las ramas (también sobre la de RMA/diligencia,
+      // que si no se dispararía por "RMA" en el nombre y usaría su HTML fijo).
+      const isLiteralModel = /^\s*MODELO OBLIGATORIO/i.test(campaignGoal || '');
+
+      const isBidProposals = !isLiteralModel && /licitaci|\bbid\b/i.test(projectName || '');
 
       const isMetersProject =
         !isBidProposals && (
@@ -164,7 +170,7 @@ export async function POST(req: NextRequest) {
         /scrap|chatarra|\brfq\b|proveedor|sourcing|cotiza|material|varios/i.test(projectName || '');
 
       const isLithuanian = languageCode === 'lt';
-      const isImportDiligence = !isBidProposals && !isLithuanian && !isMetersProject && !isScrapSourcing && (/import|mid-market|\brma\b|distribuidor/i.test(campaignGoal || '') || /import|mid-market|\brma\b|distribuidor/i.test(projectName || ''));
+      const isImportDiligence = !isLiteralModel && !isBidProposals && !isLithuanian && !isMetersProject && !isScrapSourcing && (/import|mid-market|\brma\b|distribuidor/i.test(campaignGoal || '') || /import|mid-market|\brma\b|distribuidor/i.test(projectName || ''));
       const isDNSProject = /dns/i.test(projectName || '') || /dns/i.test(campaignGoal || '');
       const isProcdiProject = 
         isMetersProject ||
@@ -181,7 +187,48 @@ export async function POST(req: NextRequest) {
 
       try {
          let promptText = "";
-         if (isBidProposals) {
+         if (isLiteralModel) {
+            const isEs = languageCode === 'es';
+            const rawContacto = (lead.nombre_contacto || '').toString().trim();
+            const contactoEsCargo = /\b(gerente|gerencia|director|directora|contacto|equipo|departamento|responsable|compras|investor|relation|manager|team|sales|purchasing)\b/i.test(rawContacto)
+               || rawContacto.toLowerCase() === (lead.empresa || '').toString().trim().toLowerCase();
+            const contactForGreeting = (!rawContacto || rawContacto.length <= 4 || contactoEsCargo) ? 'VACÍO' : rawContacto;
+            const litSignature = isEs
+               ? 'Antonio Baronas\nMB PROCDI · Kaunas, Lituania\n+370 689 41110 · antonio@procdi.com'
+               : 'Antonio Baronas\nMB PROCDI · Kaunas, Lithuania\n+370 689 41110 · antonio@procdi.com';
+            promptText = `
+            Vas a preparar una secuencia de 3 correos a partir de un MODELO que el usuario ya aprobó. NO eres redactor: eres copista. Tu trabajo es copiar, no mejorar.
+
+            MODELO Y CONDICIONES DEL USUARIO:
+            """
+            ${campaignGoal.trim()}
+            """
+
+            IDIOMA DE ESTE PROSPECTO: ${isEs ? 'ESPAÑOL → usa la versión ES del modelo (asunto y cuerpo).' : 'INGLÉS → usa la versión EN del modelo (subject y cuerpo).'}
+
+            REGLAS OBLIGATORIAS PARA EL CORREO 1:
+            - Asunto: copia EXACTAMENTE el asunto de la versión ${isEs ? 'ES' : 'EN'}, sin cambiar ni una palabra.
+            - Cuerpo: copia EXACTAMENTE el texto de la versión ${isEs ? 'ES' : 'EN'}, palabra por palabra, mismos párrafos y mismo orden. Prohibido añadir, quitar, resumir, reordenar o "mejorar" frases. Prohibido añadir cifras, porcentajes, plazos o beneficios que no estén en el modelo.
+            - Lo ÚNICO que cambias es el saludo: si el contacto NO es 'VACÍO', usa '${isEs ? `Estimado ${contactForGreeting}:` : `Dear ${contactForGreeting},`}'${isEs ? ' (usa "Estimada" si el nombre es claramente de mujer)' : ''}. Si es 'VACÍO', usa '${isEs ? 'Estimados señores:' : 'Dear Sir or Madam,'}'.
+
+            CORREOS 2 Y 3: sigue las condiciones del usuario para el correo 2 y el correo 3 (longitud máxima incluida), en el mismo idioma. Asunto del correo 2: "Re: " + asunto del correo 1. Asunto del correo 3: el mismo asunto del correo 1 precedido de "${isEs ? 'Último mensaje: ' : 'Last note: '}".
+
+            PARA LOS 3 CORREOS:
+            - Doble salto de línea ('\\n\\n') entre párrafos. Sin enlaces, sin listas, sin marcadores [ ] o { }.
+            - Cierra cada correo con '${isEs ? 'Saludos cordiales,' : 'Kind regards,'}' y debajo, en líneas separadas, esta firma exacta:
+            ${litSignature}
+
+            Devuelve ÚNICAMENTE un objeto JSON válido, sin markdown:
+            {
+               "email_1_subject": "...",
+               "email_1_content": "...",
+               "email_2_subject": "...",
+               "email_2_content": "...",
+               "email_3_subject": "...",
+               "email_3_content": "..."
+            }
+            `;
+         } else if (isBidProposals) {
             // BID & PROPOSALS: secuencia de 3 correos a empresas IPC (o fabricantes) ofreciendo
             // la preparación de paquetes técnicos en inglés. La carta sale del Objetivo del proyecto.
             const isEs = languageCode === 'es';
@@ -730,7 +777,7 @@ Si su empresa dispone de alguno de ellos, nos gustaría explorar una relación d
             let emailContentTextRaw = parsedEmails.email_1_content || "Cuerpo vacío.";
             // La rama Bid & Proposals pone su propia firma (en el idioma del lead) desde el prompt;
             // no se le añade la firma inglesa de sourcing aunque el Objetivo mencione "PROCDI".
-            if (isProcdiProject && !isBidProposals) {
+            if (isProcdiProject && !isBidProposals && !isLiteralModel) {
                const signature = `\n\nBest regards,\n\nAntonio Baronas\nSourcing Integration Team | PROCDI\nPh: +37068941110\ne-mail: antonio@procdi.com\n\nCompany code: 307515454\nPartizanų g. 61-806, LT-49282\nKaunas, Lithuania`;
                if (!emailContentTextRaw.includes('antonio@procdi.com') && !emailContentTextRaw.includes('Antonio Baronas')) {
                   emailContentTextRaw = emailContentTextRaw + signature;
