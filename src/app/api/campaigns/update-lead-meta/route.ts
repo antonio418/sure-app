@@ -10,12 +10,20 @@ export async function POST(req: NextRequest) {
     const authError = await requireUser(req);
     if (authError) return authError;
 
-    const { lead_id, form_enviado, comentario, cargo, email, website, empresa, nombre_contacto, pais, sector, has_replied, language } = await req.json();
+    const { lead_id, form_enviado, comentario, cargo, email, website, empresa, nombre_contacto, pais, sector, has_replied, language, email_check } = await req.json();
     if (!lead_id) {
       throw new Error("Falta lead_id");
     }
 
     const updates: Record<string, any> = {};
+    if (email_check !== undefined) {
+      // Marca manual desde el panel: 'ok' (normal), 'a_pie' (contactar a mano) o null.
+      if (email_check !== null && !['ok', 'dudoso', 'a_pie'].includes(email_check)) {
+        throw new Error("Valor de verificación no válido");
+      }
+      updates.email_check = email_check;
+      updates.email_check_note = email_check === 'ok' ? 'Marcado como normal a mano' : email_check === 'a_pie' ? 'Marcado "a pie" a mano' : null;
+    }
     if (typeof form_enviado === 'boolean') {
       updates.form_enviado = form_enviado;
     }
@@ -35,6 +43,9 @@ export async function POST(req: NextRequest) {
       // El correo es campo clave (se usa como conflicto en upsert): solo se actualiza si no está vacío.
       if (cleanEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
         updates.email = cleanEmail;
+        // Correo nuevo: la verificación anterior ya no vale.
+        updates.email_check = null;
+        updates.email_check_note = null;
       } else if (cleanEmail) {
         throw new Error("El correo no tiene un formato válido");
       }

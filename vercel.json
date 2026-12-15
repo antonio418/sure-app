@@ -1,8 +1,12 @@
 {
   "crons": [
     {
-      "path": "/api/campaigns/dispatch-drip",
+      "path": "/api/campaigns/dispatch-drip?limit=15",
       "schedule": "0 5 * * *"
+    },
+    {
+      "path": "/api/campaigns/dispatch-drip?limit=15",
+      "schedule": "0 10 * * *"
     }
   ]
 }

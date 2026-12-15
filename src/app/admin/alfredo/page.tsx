@@ -70,6 +70,7 @@ export default function AlfredoAdminPage() {
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [uploading, setUploading] = useState(false);
   const [sending, setSending] = useState(false);
+  const [verifying, setVerifying] = useState(false);
   const [dispatching, setDispatching] = useState(false);
   const [stats, setStats] = useState({ total: 0, new: 0, sent: 0, converted: 0, cold: 0, bounced: 0, complained: 0, suppressed: 0, totalSent: 0 });
   const [activeDraft, setActiveDraft] = useState<any>(null);
@@ -386,6 +387,70 @@ export default function AlfredoAdminPage() {
     }
   };
 
+  // VERIFICAR CORREOS: comprueba MX del dominio y si el correo aparece en la web de la empresa.
+  // Marca cada lead como 'ok', 'dudoso' (amarillo) o 'a_pie' (rojo, contactar a mano).
+  const handleVerifyEmails = async () => {
+    if (!activeProjectId) return;
+    const conMarcados = selectedLeads.length > 0;
+    if (!confirm(conMarcados
+      ? `¿Verificar (o volver a verificar) los ${selectedLeads.length} correo(s) marcados?`
+      : '¿Verificar los correos aún no verificados de ESTE proyecto? (MX del dominio + búsqueda del correo en la web de la empresa)')) return;
+    setVerifying(true);
+    let total = 0, ok = 0, dudoso = 0, aPie = 0;
+    try {
+      const chunks: string[][] = [];
+      for (let i = 0; i < selectedLeads.length; i += 6) chunks.push(selectedLeads.slice(i, i + 6));
+      for (let round = 0; round < 60; round++) {
+        const chunk = conMarcados ? chunks[round] : undefined;
+        if (conMarcados && !chunk) break;
+        const res = await authedFetch('/api/campaigns/verify-emails', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ project_id: activeProjectId, lead_ids: chunk })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Error verificando');
+        const results: any[] = data.results || [];
+        results.forEach(r => { if (r.email_check === 'ok') ok++; else if (r.email_check === 'dudoso') dudoso++; else aPie++; });
+        total += results.length;
+        setLeads(prev => prev.map(l => {
+          const r = results.find(x => x.id === l.id);
+          return r ? { ...l, email_check: r.email_check, email_check_note: r.email_check_note } : l;
+        }));
+        if (!conMarcados && results.length === 0) break;
+      }
+      setSelectedLeads([]);
+      alert(`Verificados: ${total}\n✓ En la web: ${ok}\n⚠ Dudosos: ${dudoso}\n🚶 A pie: ${aPie}\n\nPase el ratón sobre la marca para ver los correos alternativos que publica la web.`);
+    } catch (err: any) {
+      alert('Error: ' + err.message);
+    } finally {
+      setVerifying(false);
+    }
+  };
+
+  // Clic en la marca: si está en 'dudoso' o 'a pie' la pasa a normal; si está normal, la marca 'a pie'.
+  const handleToggleEmailCheck = async (lead: any) => {
+    const actual = lead.email_check;
+    const nuevo = (actual === 'a_pie' || actual === 'dudoso') ? 'ok' : 'a_pie';
+    const msg = nuevo === 'ok'
+      ? `¿Pasar a NORMAL el contacto de ${lead.empresa}?`
+      : `¿Marcar "A PIE" (contacto manual) a ${lead.empresa}?`;
+    if (!confirm(msg)) return;
+    setLeads(prev => prev.map(l => l.id === lead.id ? { ...l, email_check: nuevo } : l));
+    try {
+      const res = await authedFetch('/api/campaigns/update-lead-meta', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ lead_id: lead.id, email_check: nuevo })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Error guardando');
+    } catch (err: any) {
+      setLeads(prev => prev.map(l => l.id === lead.id ? { ...l, email_check: actual } : l));
+      alert('Error: ' + err.message);
+    }
+  };
+
   const handleToggleForm = async (leadId: string, current: boolean) => {
     const nuevo = !current;
     // Actualización optimista (se ve al instante); si falla, revertimos.
@@ -525,7 +590,7 @@ export default function AlfredoAdminPage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Error guardando el correo");
-      setLeads(prev => prev.map(l => l.id === leadId ? { ...l, email } : l));
+      setLeads(prev => prev.map(l => l.id === leadId ? { ...l, email, email_check: null, email_check_note: null } : l));
     } catch (err: any) {
       alert("Error: " + err.message);
     }
@@ -933,6 +998,10 @@ export default function AlfredoAdminPage() {
              <button onClick={exportToCSV} className="bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/40 border border-emerald-500/30 px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 transition-colors">
                 {t.export_csv}
              </button>
+             <button onClick={handleVerifyEmails} disabled={verifying || !activeProjectId} title="Comprueba que el dominio recibe correo y que el correo aparece en la web de la empresa" className="bg-amber-500/20 text-amber-300 hover:bg-amber-500/40 border border-amber-500/30 px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 transition-colors">
+                {verifying ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
+                Verificar correos
+             </button>
              <button onClick={triggerCampaign} disabled={sending || !activeProjectId} className="bg-[var(--color-sure-accent)] text-black hover:bg-white px-4 py-2 rounded-xl text-sm font-bold flex items-center gap-2 transition-colors">
                 {sending ? <Loader2 className="w-4 h-4 animate-spin" /> : <PlayCircle className="w-4 h-4" />}
                 {t.generate_drafts}
@@ -1151,7 +1220,7 @@ export default function AlfredoAdminPage() {
                    <tr><td colSpan={13} className="px-6 py-10 text-center font-mono font-bold text-slate-500">{t.no_contacts} {statusFilter !== 'ALL' ? t.with_this_status : ''} {t.in_this_project}</td></tr>
                 ) : (
                    filteredLeads.map(lead => (
-                     <tr key={lead.id} className="border-b border-white/5 hover:bg-white/5">
+                     <tr key={lead.id} className={`border-b border-white/5 hover:bg-white/5 ${lead.email_check === 'a_pie' ? 'bg-red-500/15 border-l-4 border-l-red-500' : lead.email_check === 'dudoso' ? 'bg-amber-500/10 border-l-4 border-l-amber-400' : ''}`}>
                         <td className="px-3 py-2.5 text-center">
                            <input 
                              type="checkbox" 
@@ -1206,6 +1275,15 @@ export default function AlfredoAdminPage() {
                        </td>
                        <td onClick={() => handleUpdateCargo(lead.id, lead.cargo || '')} className="px-3 py-2.5 text-slate-300 text-xs max-w-[150px] truncate cursor-pointer hover:bg-white/10 hover:text-white transition-colors" title={lead.cargo || 'Clic para añadir el cargo'}>{lead.cargo ? lead.cargo : <span className="text-slate-500 italic">+ cargo</span>}</td>
                        <td onClick={() => handleUpdateEmail(lead.id, lead.email || '')} className="px-3 py-2.5 max-w-[180px] truncate cursor-pointer hover:bg-white/10 transition-colors" title={lead.email?.startsWith('no-email-') ? 'Clic para añadir el correo' : (lead.email || 'Clic para añadir el correo')}>
+                         {lead.email_check && (
+                           <span
+                             onClick={(e) => { e.stopPropagation(); handleToggleEmailCheck(lead); }}
+                             title={`${lead.email_check_note || ''}\n(Clic: ${lead.email_check === 'ok' ? 'marcar A PIE' : 'pasar a NORMAL'})`}
+                             className={`mr-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer ${lead.email_check === 'a_pie' ? 'bg-red-500/30 text-red-200' : lead.email_check === 'dudoso' ? 'bg-amber-500/30 text-amber-200' : 'bg-emerald-500/20 text-emerald-300'}`}
+                           >
+                             {lead.email_check === 'a_pie' ? '🚶 A PIE' : lead.email_check === 'dudoso' ? '⚠ DUDOSO' : '✓'}
+                           </span>
+                         )}
                          {lead.email?.startsWith('no-email-') ? (
                            <span className="text-slate-500 italic text-xs">{t.no_verified_email}</span>
                          ) : (
