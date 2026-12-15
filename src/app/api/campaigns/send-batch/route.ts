@@ -268,11 +268,13 @@ CORREO 3 — Asunto: Licitaciones con fabricantes extranjeros — último mensaj
             REGLAS OBLIGATORIAS:
             - Sigue la CARTA MODELO lo más fielmente posible: mismos argumentos, mismas cifras, mismo orden. NO inventes cifras, clientes, proyectos, precios, descuentos ni plazos que no estén en el modelo.
             - ${isEs
-                ? 'Escribe en español. Usa SIEMPRE "IPC" (nunca "EPC"). Trato en plural (ustedes / nosotros).'
+                ? (/IPC \(EPC\)/.test(bidModel)
+                    ? 'Escribe en español. Usa "IPC (EPC)" EXACTAMENTE donde lo usa la carta modelo (no quites "(EPC)") y "IPC" en el resto. Trato en plural (ustedes / nosotros).'
+                    : 'Escribe en español. Usa SIEMPRE "IPC" (nunca "EPC"). Trato en plural (ustedes / nosotros).')
                 : 'Traduce el modelo al inglés técnico. En inglés usa "EPC" (nunca "IPC"), "tender documents" por "bases de licitación" o "pliego" y "manufacturer experience form". El ejemplo "The Wii Remote..." se mantiene tal cual, explicando que es la traducción automática de un término en español.'}
             - Asuntos: usa EXACTAMENTE los asuntos indicados en la carta modelo para cada correo${isEs ? '' : ' (traducidos al inglés, salvo la cita "The Wii Remote should contain circuit monitoring relays", que va igual)'}. NO uses "Re:" salvo que el modelo lo indique.
             - Saludo: si el contacto NO es 'VACÍO', usa '${isEs ? `Estimado ${contactForGreeting}:` : `Dear ${contactForGreeting},`}'${isEs ? ' (usa "Estimada" si el nombre es de mujer; corrige tildes evidentes del nombre, p. ej. Alvaro → Álvaro, Gonzalez → González; conserva "Ing." o "Lic." si vienen en el nombre)' : ''}. Si es 'VACÍO', usa '${isEs ? `Estimado equipo de ${empresaNice}:` : `Dear ${empresaNice} team,`}'.
-            - Personalización: si "Proyecto reciente" NO es 'VACÍO', puedes añadir en el correo 1 UNA frase breve que lo mencione (sin inventar datos que no estén ahí). Si es 'VACÍO', no personalices con proyectos.
+            - Personalización: si "Proyecto reciente" NO es 'VACÍO', puedes añadir en el correo 1 UNA frase breve que lo mencione (sin inventar datos que no estén ahí), redactada con prudencia (p. ej. "Entiendo que en [empresa] desarrollan…"; NUNCA "Sé que…"). Al nombrar la empresa usa su nombre corto, sin razón social ni siglas societarias (S.A.S., S.A., Ltda., S.A. de C.V., C.A.). Si es 'VACÍO', no personalices con proyectos.
             - Longitud: NO resumas ni acortes la carta modelo. Reproduce cada correo casi literalmente (mismas frases, incluidas las de cierre como la oferta de presentación y la petición de reenvío), cambiando solo lo imprescindible para el saludo. Límite orientativo: correo 1 hasta 220 palabras; correos 2 y 3 hasta 150 palabras.
             - NADA de marcadores tipo [ ] o { }. Texto 100% limpio y humano. Doble salto de línea ('\\n\\n') entre párrafos. Sin enlaces ni adjuntos.
             - PROHIBIDO poner extensiones de dominio (.com, .mx, etc.) al nombrar la empresa.

@@ -15,7 +15,7 @@ export const maxDuration = 60;
 
 const EMAIL_RE = /[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+/gi;
 const JUNK_RE = /\.(png|jpe?g|gif|svg|webp|css|js)$|sentry|wixpress|example|ejemplo|@\d|domain\.com|email\.com|correo\.com|empresa\.com|tudominio|yourdomain/i;
-const PAGES = ['', '/contacto', '/contactenos', '/contactanos', '/contact'];
+const PAGES = ['', '/contacto', '/contactenos', '/contactanos', '/contact', '/es/contacto', '/en/contact', '/contacto-2', '/contact-us'];
 
 async function fetchText(url: string, ms = 8000): Promise<string> {
   const ctrl = new AbortController();
